@@ -3,8 +3,9 @@
 //ShorthandDemo2025\frontend\src\pages\PayFees.jsx  
 import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Paper, Divider, Box, CircularProgress, Button, Alert } from "@mui/material";
+import { Paper, Divider, Box, CircularProgress, Button, Alert, Typography } from "@mui/material";
 import axios from "axios";
+import utrHelpImg from "../images/utr-help.jpg";
 
 // Subject ID to Name mapping (reverse of backend SUBJECT_MAP)
 const ID_TO_SUBJECT_MAP = {
@@ -170,16 +171,20 @@ const FeesPayment = () => {
     fetchStudents();
   }, []);
 
-  // Students who can be paid for: unpaid ('pending') and ended (renewal).
-  // Active 'paid' and 'waiting' students are left out.
-  // In renewal mode only the students picked on the Student List are shown.
-  const unpaidStudents = students.filter((student) =>
-    (student.isEnded || student.amount === 'pending' || student.amount === 'Pending') &&
-    (!renewOnlyIds || renewOnlyIds.includes(student.id))
-  );
+  // Opened from the menu: only unpaid ('pending') students that have not ended.
+  // Ended students come here only through Students > Ended > Renew, and then only the ones picked.
+  // Active 'paid' and 'waiting' students are never listed.
+  const unpaidStudents = renewOnlyIds
+    ? students.filter((student) => student.isEnded && renewOnlyIds.includes(student.id))
+    : students.filter((student) =>
+        !student.isEnded && (student.amount === 'pending' || student.amount === 'Pending')
+      );
+  const endedCount = students.filter((student) => student.isEnded).length;
 
-  const showAllStudents = () => {
+  // Leave renewal mode; the ticked ended students would be hidden, so untick them
+  const showUnpaidStudents = () => {
     setRenewOnlyIds(null);
+    setSelected([]);
     setSearchTerm("");
   };
 
@@ -468,12 +473,18 @@ const FeesPayment = () => {
           severity="info"
           sx={{ mb: 2 }}
           action={
-            <Button color="inherit" size="small" onClick={showAllStudents}>
-              Show all students
+            <Button color="inherit" size="small" onClick={showUnpaidStudents}>
+              Show unpaid students
             </Button>
           }
         >
           Renewing {renewOnlyIds.length} ended student(s). Only the students you picked are shown. Choose a plan below and pay.
+        </Alert>
+      )}
+
+      {!renewOnlyIds && endedCount > 0 && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Ended students are not listed here. To renew them, go to Students &gt; Ended tab, tick the students and press Renew.
         </Alert>
       )}
 
@@ -517,6 +528,28 @@ const FeesPayment = () => {
         subscriptionMode={subscriptionMode}
         studentsData={students}
       />
+
+      {/* Where the UTR number is on PhonePe / Google Pay / Paytm receipts */}
+      <Box sx={{ mt: 3 }}>
+        <Typography variant="h6" sx={{ mb: 1 }}>
+          Where to find the UTR number
+        </Typography>
+        <Box
+          component="a"
+          href={utrHelpImg}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open full size"
+          sx={{ display: "block" }}
+        >
+          <Box
+            component="img"
+            src={utrHelpImg}
+            alt="Where the UTR / transaction number is shown on PhonePe, Google Pay and Paytm receipts"
+            sx={{ display: "block", width: "100%", maxWidth: 1100, mx: "auto", borderRadius: 1, border: "1px solid", borderColor: "divider" }}
+          />
+        </Box>
+      </Box>
 
       {/* Dialog Components */}
       <DeleteConfirmationDialog
