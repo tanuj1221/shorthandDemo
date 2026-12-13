@@ -175,7 +175,12 @@ const AudioRow = ({
       >
         <DialogTitle>Full Answer</DialogTitle>
         <DialogContent>
-          <Typography sx={{ mt: 2 }}>
+          {submission.link && (
+            <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
+              <AudioPlayer audioUrl={submission.link} />
+            </Box>
+          )}
+          <Typography sx={{ mt: 2, whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>
             {submission.answer}
           </Typography>
           {submission.remark && (

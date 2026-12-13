@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import PassageHeader from "../components/PassagesComponents/PassageHeader";
 import MessageAlert from "../components/PassagesComponents/MessageAlert";
 import PassageForm from "../components/PassagesComponents/PassageForm";
+import MySubmissions from "../components/PassagesComponents/MySubmissions";
 
 const Passages = () => {
   const [formData, setFormData] = useState({
@@ -12,6 +13,8 @@ const Passages = () => {
   });
 
   const [message, setMessage] = useState("");
+  // Bumped after each upload so "My submitted audio" reloads
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const handleChange = (e) => {
     const { name, value, files } = e.target;
@@ -38,6 +41,7 @@ const Passages = () => {
       answer: "",
     });
     setMessage("Audio submitted successfully!");
+    setRefreshKey((k) => k + 1);
   };
 
   const handleError = (errorMessage) => {
@@ -45,7 +49,7 @@ const Passages = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 py-7 px-4 flex items-center justify-center">
+    <div className="min-h-screen bg-gray-100 py-7 px-4 flex flex-col items-center gap-6">
       <div className="bg-white p-6 rounded-lg shadow-md w-full max-w-xl">
         <PassageHeader />
         <MessageAlert message={message} />
@@ -55,6 +59,10 @@ const Passages = () => {
           handleSubmit={handleSubmit}
           handleError={handleError}
         />
+      </div>
+
+      <div className="bg-white p-6 rounded-lg shadow-md w-full max-w-5xl">
+        <MySubmissions refreshKey={refreshKey} />
       </div>
     </div>
   );

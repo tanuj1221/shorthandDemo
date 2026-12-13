@@ -4,6 +4,7 @@ const path = require('path');
 const xlsx = require('xlsx');
 const { withStatusSorted, getStudentStatus } = require('../utils/studentStatus');
 const s3Storage = require('../config/s3');
+const instituteAudio = require('../services/instituteAudio');
 
 // File extension and browser-playable content type for each accepted upload type
 // (taken from the checked MIME type, not from the uploader's file name)
@@ -952,6 +953,44 @@ exports.submitAudio = async (req, res) => {
       message: "Server error during submission",
       error: err.message
     });
+  }
+};
+
+// The institute's own audio uploads with the admin's decision and remark, newest first.
+// student_name is the name students see ("Passage N") once approved.
+const SUBJECT_NAMES = Object.fromEntries(Object.entries(SUBJECT_MAP).map(([name, id]) => [String(id), name]));
+
+// ".../institute-audio/22120/audio-1797153176622-My_file.mp3" -> "My_file.mp3"
+function uploadedFileName(link) {
+  const last = String(link || '').split('?')[0].split('/').pop() || '';
+  let name = last;
+  try { name = decodeURIComponent(last); } catch { /* keep as is */ }
+  return name.replace(/^audio-\d+-/, '');
+}
+
+exports.getMyAudioSubmissions = async (req, res) => {
+  if (!req.session || !req.session.instituteId) {
+    return res.status(403).json({ success: false, message: 'Not authenticated as an institute' });
+  }
+  try {
+    await instituteAudio.ensureTable();
+    const [rows] = await connection.query(
+      `SELECT ac.id, ac.subjectId, ac.recorded_by, ac.status, ac.remark, ac.link, ac.created_at, ac.updated_at,
+              ia.audio_name AS student_name
+       FROM audio_checking ac
+       LEFT JOIN institute_audiodb ia ON ia.submission_id = ac.id
+       WHERE ac.instituteId = ?
+       ORDER BY ac.created_at DESC, ac.id DESC`,
+      [req.session.instituteId]
+    );
+    res.json(rows.map((r) => ({
+      ...r,
+      subject_name: SUBJECT_NAMES[String(r.subjectId)] || String(r.subjectId),
+      file_name: uploadedFileName(r.link),
+    })));
+  } catch (err) {
+    console.error('Error fetching institute audio submissions:', err);
+    res.status(500).json({ success: false, message: 'Failed to load your audio submissions' });
   }
 };
 

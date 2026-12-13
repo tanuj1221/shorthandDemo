@@ -16,6 +16,7 @@ router.get('/paystudents', isAuthenticatedInsti, instituteController.getPendingA
 router.get('/download-students-excel', isAuthenticatedInsti, instituteController.downloadStudentsExcel);
 router.get('/student-payments-status', instituteController.getStudentPaymentsStatus);
 router.post('/submit-audio', isAuthenticatedInsti, upload.single('audioFile'), instituteController.submitAudio);
+router.get('/my-audio-submissions', isAuthenticatedInsti, instituteController.getMyAudioSubmissions);
 router.post('/reset-password', isAuthenticatedInsti, instituteController.resetInstitutePassword);
 
 // router.get('/studentsubjects', isAuthenticatedInsti, instituteController.getPendingAmountStudentsList);

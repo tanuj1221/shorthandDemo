@@ -15,6 +15,7 @@ import {
   Box,
 } from '@mui/material';
 import { Check, Close } from '@mui/icons-material';
+import AudioPlayer from './AudioPlayer';
 
 const EvaluationDialog = ({ open, submission, onClose, onSave }) => {
   const [remark, setRemark] = React.useState(submission?.remark || '');
@@ -54,7 +55,7 @@ const EvaluationDialog = ({ open, submission, onClose, onSave }) => {
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>Evaluate Audio Submission</DialogTitle>
       <DialogContent>
         <Box sx={{ mb: 3 }}>
@@ -66,6 +67,33 @@ const EvaluationDialog = ({ open, submission, onClose, onSave }) => {
           </Typography>
           <Typography variant="subtitle1">
             <strong>Recorded by:</strong> {submission?.recorded_by}
+          </Typography>
+        </Box>
+
+        {/* Play the audio and read the institute's text side by side to check it */}
+        {submission?.link && (
+          <Box sx={{ mb: 2, border: 1, borderColor: 'divider', borderRadius: 1 }}>
+            <AudioPlayer audioUrl={submission.link} />
+          </Box>
+        )}
+
+        <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mb: 1 }}>
+          Text sent by the institute
+        </Typography>
+        <Box
+          sx={{
+            mb: 3,
+            p: 2,
+            maxHeight: '45vh',
+            overflowY: 'auto',
+            border: 1,
+            borderColor: 'divider',
+            borderRadius: 1,
+            bgcolor: 'grey.50',
+          }}
+        >
+          <Typography sx={{ whiteSpace: 'pre-wrap', fontSize: '1.05rem', lineHeight: 1.8 }}>
+            {submission?.answer || 'No text was sent with this audio.'}
           </Typography>
         </Box>
 
