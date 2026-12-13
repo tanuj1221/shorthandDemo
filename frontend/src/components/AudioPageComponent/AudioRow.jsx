@@ -17,7 +17,7 @@ import {
   Link,
 } from '@mui/material';
 import {
-  Check,
+  FactCheck,
   Delete,
   Person,
   School,
@@ -34,7 +34,6 @@ const AudioRow = ({
 }) => {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [showFullAnswer, setShowFullAnswer] = useState(false);
 
   const handleDeleteClick = () => {
     setDeleteDialogOpen(true);
@@ -85,16 +84,16 @@ const AudioRow = ({
               </Box>
             )}
             <Box sx={{ display: 'flex', gap: 1 }}>
-              <Tooltip title="Evaluate">
-                <span>
-                  <IconButton 
-                    onClick={() => onSelect(submission)}
-                    disabled={disabled}
-                  >
-                    <Check color={submission.status === 'approved' ? 'success' : 'inherit'} />
-                  </IconButton>
-                </span>
-              </Tooltip>
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<FactCheck />}
+                onClick={() => onSelect(submission)}
+                disabled={disabled}
+                sx={{ textTransform: 'none', fontWeight: 600 }}
+              >
+                {submission.status === 'pending' ? 'Check & approve' : 'Check again'}
+              </Button>
 
               <Tooltip title="Delete">
                 <span>
@@ -156,48 +155,16 @@ const AudioRow = ({
                 <Link
                   component="button"
                   variant="body2"
-                  onClick={() => setShowFullAnswer(true)}
+                  onClick={() => onSelect(submission)}
                   sx={{ ml: 1 }}
                 >
-                  Read More
+                  Read & check
                 </Link>
               )}
             </Typography>
           </Box>
         </TableCell>
       </TableRow>
-
-      <Dialog
-        open={showFullAnswer}
-        onClose={() => setShowFullAnswer(false)}
-        maxWidth="md"
-        fullWidth
-      >
-        <DialogTitle>Full Answer</DialogTitle>
-        <DialogContent>
-          {submission.link && (
-            <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
-              <AudioPlayer audioUrl={submission.link} />
-            </Box>
-          )}
-          <Typography sx={{ mt: 2, whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>
-            {submission.answer}
-          </Typography>
-          {submission.remark && (
-            <>
-              <Typography variant="subtitle2" sx={{ mt: 2, fontWeight: 'bold' }}>
-                Remarks:
-              </Typography>
-              <Typography>
-                {submission.remark}
-              </Typography>
-            </>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setShowFullAnswer(false)}>Close</Button>
-        </DialogActions>
-      </Dialog>
 
       <Dialog
         open={deleteDialogOpen}
