@@ -1,6 +1,7 @@
 // controllers/authController.js
 const connection = require('../config/db1');
 const crypto = require('crypto');
+const { getStudentStatus } = require('../utils/studentStatus');
 
 const xl = require('excel4node');
 const fs = require('fs');
@@ -25,6 +26,16 @@ exports.loginStudent = async (req, res) => {
       console.log("DB password length:", student.password?.length, "Input password length:", password?.length);
 
       if (student.password === password) {
+        // Block students whose subscription has ended (marked 'ended' or end date passed)
+        if (getStudentStatus(student) === 'ended') {
+          const endedOn = student.batchEndDate ? ` on ${student.batchEndDate}` : '';
+          console.log("Login blocked, subscription ended:", student.student_id);
+          return res.status(403).json({
+            code: 'SUBSCRIPTION_ENDED',
+            message: `Your subscription ended${endedOn}. Please ask your institute to renew it.`
+          });
+        }
+
         // Generate unique session ID
         const sessionId = crypto.randomBytes(32).toString('hex');
         const now = new Date();

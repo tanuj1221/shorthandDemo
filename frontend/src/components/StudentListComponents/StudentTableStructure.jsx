@@ -27,13 +27,16 @@ import {
   MenuItem,
   FormControl,
   InputLabel,
-  Select
+  Select,
+  Tabs,
+  Tab
 } from '@mui/material';
 import {
   Search as SearchIcon,
   Delete as DeleteIcon,
   FilterList as FilterIcon,
-  Refresh as RefreshIcon
+  Refresh as RefreshIcon,
+  Autorenew as RenewIcon
 } from '@mui/icons-material';
 
 // Image rendering helper components
@@ -71,6 +74,11 @@ const InvalidImagePlaceholder = () => (
 
 const StudentTableStructure = ({
   students = [],
+  tab = 'active',
+  onTabChange,
+  activeCount = 0,
+  endedCount = 0,
+  onRenewSelected,
   selected = [],
   loading = false,
   searchTerm = '',
@@ -139,10 +147,13 @@ const StudentTableStructure = ({
 
   // Payment status renderer
   const renderPaymentStatus = (student) => {
-    const amount = student.amount || student.payment_status;
+    const amount = student.status || student.amount || student.payment_status;
     let statusText, statusColor;
-    
-    if (amount === 'paid') {
+
+    if (amount === 'ended') {
+      statusText = 'ENDED';
+      statusColor = '#616161'; // grey
+    } else if (amount === 'paid') {
       statusText = 'PAID';
       statusColor = '#4caf50'; // green
     } else if (amount === 'waiting') {
@@ -270,6 +281,16 @@ const StudentTableStructure = ({
         </MenuItem>
       </Menu>
 
+      {/* Active / Ended tabs */}
+      <Tabs
+        value={tab}
+        onChange={(_, value) => onTabChange(value)}
+        sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
+      >
+        <Tab value="active" label={`Active (${activeCount})`} sx={{ fontWeight: 'bold' }} />
+        <Tab value="ended" label={`Ended (${endedCount})`} sx={{ fontWeight: 'bold' }} />
+      </Tabs>
+
       {/* Search Bar */}
       <TextField
         fullWidth
@@ -295,6 +316,17 @@ const StudentTableStructure = ({
             color="primary"
             onDelete={() => onSelectAll(false)}
           />
+          {tab === 'ended' && (
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<RenewIcon />}
+              onClick={onRenewSelected}
+              disabled={loading}
+            >
+              Renew
+            </Button>
+          )}
           <Button
             variant="contained"
             color="error"
@@ -365,7 +397,10 @@ const StudentTableStructure = ({
                   </Typography>
                 </TableCell>
                 <TableCell>
-                  <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>
+                  <Typography
+                    variant="body2"
+                    sx={{ whiteSpace: 'nowrap', ...(student.is_ended && { color: 'error.main', fontWeight: 'bold' }) }}
+                  >
                     {student.batchEndDate || '-'}
                   </Typography>
                 </TableCell>
@@ -380,6 +415,15 @@ const StudentTableStructure = ({
                 <TableCell>{student.subject_name || student.subjects}</TableCell>
               </TableRow>
             ))}
+            {students.length === 0 && !loading && (
+              <TableRow>
+                <TableCell colSpan={11} align="center" sx={{ py: 4 }}>
+                  <Typography variant="body1" color="text.secondary">
+                    {tab === 'ended' ? 'No ended students' : 'No active students'}
+                  </Typography>
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </TableContainer>

@@ -1,4 +1,5 @@
 const connection = require('../config/db1');
+const instituteAudio = require('../services/instituteAudio');
 
 
 exports.getSubjectIds = async (req,res) => {
@@ -113,6 +114,48 @@ exports.audiosFromId = async (req, res) => {
         }
     } catch (err) {
         console.error(err);
+        res.status(500).send(err.message);
+    }
+};
+
+// Approved institute-recorded passages for a subject (institute_audiodb), shown to students
+// in their own section. Same shape as /audiolist; the institute is never included.
+// Paid students get all of them; others get none (they already get 2 free passages from /audiolist).
+exports.instituteAudiosFromId = async (req, res) => {
+    try {
+        const { subjectId } = req.body;
+        const userId = req.session.studentId;
+
+        if (!subjectId || !userId) {
+            return res.status(400).send("No subject ID or user ID provided.");
+        }
+
+        const [students] = await connection.query("SELECT amount FROM student14 WHERE student_id = ?", [userId]);
+        if (!students.length) {
+            return res.status(404).send("No payment status found for the provided user ID.");
+        }
+        if (students[0].amount !== 'paid') {
+            return res.json([]);
+        }
+
+        const [timerResult] = await connection.query('SELECT Passage_Timer FROM subjectsDb WHERE subjectId = ?', [subjectId]);
+        const passageTimer = timerResult.length && timerResult[0].Passage_Timer ? timerResult[0].Passage_Timer * 60 : 300;
+
+        // Uploads kept on this server (no S3) have a site-relative link; the app needs a full URL
+        const host = `${req.protocol}://${req.get('host')}`;
+        const rows = await instituteAudio.listForSubject(subjectId);
+
+        res.json(rows.map(row => ({
+            subjectId: row.subjectId,
+            audio_name: row.audio_name,
+            links: row.links.startsWith('/') ? host + row.links : row.links,
+            length: passageTimer.toString(),
+            passageCode: `INST${row.id}`,
+            answer: row.answer,
+            ingore_words: row.ingore_words || ''
+        })));
+    } catch (err) {
+        console.error('instituteAudiosFromId:', err);
         res.status(500).send(err.message);
     }
 };

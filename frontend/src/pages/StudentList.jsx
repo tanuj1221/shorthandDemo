@@ -342,15 +342,18 @@
 
 // src/pages/StudentList.jsx
 import React, { useEffect } from 'react';
-import { 
-  Box, 
-  Typography, 
-  Chip, 
-  CircularProgress 
+import { useNavigate } from 'react-router-dom';
+import {
+  Box,
+  Typography,
+  Chip,
+  CircularProgress
 } from '@mui/material';
 import StudentTableStructure from '../components/StudentListComponents/StudentTableStructure';
 
 const StudentList = () => {
+  const navigate = useNavigate();
+  const [tab, setTab] = React.useState('active'); // 'active' | 'ended'
   const [searchTerm, setSearchTerm] = React.useState('');
   const [selected, setSelected] = React.useState([]);
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
@@ -436,15 +439,28 @@ const StudentList = () => {
     fetchStudents();
   }, []);
 
-  const filteredStudents = students.filter(student => {
+  // Backend sends status ('ended' once the end date has passed) and sorts current students first
+  const activeStudents = students.filter(s => !s.is_ended);
+  const endedStudents = students.filter(s => s.is_ended);
+
+  const filteredStudents = (tab === 'ended' ? endedStudents : activeStudents).filter(student => {
     const matchesSearch = Object.values(student).some(
       value => value && value.toString().toLowerCase().includes(searchTerm.toLowerCase())
     );
-    const studentStatus = student.amount === 'pending' ? 'unpaid' : student.amount;
-    const matchesStatus = statusFilter === 'all' || studentStatus === statusFilter;
+    const matchesStatus = statusFilter === 'all' || student.status === statusFilter;
     const matchesBatchYear = batchYearFilter === 'all' || student.batch_year === batchYearFilter;
     return matchesSearch && matchesStatus && matchesBatchYear;
   });
+
+  const handleTabChange = (newTab) => {
+    setTab(newTab);
+    setSelected([]);
+  };
+
+  // Send the selected ended students to Pay Fees, already selected for renewal
+  const handleRenewSelected = () => {
+    navigate('/dashboard/payfees', { state: { renewIds: selected } });
+  };
 
   const handleSelectAll = (checked) => {
     setSelected(checked ? filteredStudents.map(s => s.student_id) : []);
@@ -489,15 +505,50 @@ const StudentList = () => {
 
   const closeSnackbar = () => setSnackbar(prev => ({ ...prev, open: false }));
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    setDeleteDialogOpen(false);
+
+    // Students with a running paid subscription are not deleted (the server refuses too)
+    const byId = new Map(students.map(s => [s.student_id, s]));
+    const deletable = selected.filter(id => {
+      const status = byId.get(id)?.status;
+      return status !== 'paid' && status !== 'waiting';
+    });
+    const skipped = selected.length - deletable.length;
+    if (deletable.length === 0) {
+      showSnackbar('Paid students with a running subscription cannot be deleted', 'warning');
+      return;
+    }
+
     setLoading(true);
-    setTimeout(() => {
-      showSnackbar(`Deleted ${selected.length} student(s)`, 'success');
+    let deleted = 0;
+    try {
+      // A few at a time so a large selection doesn't flood the server
+      for (let i = 0; i < deletable.length; i += 10) {
+        const results = await Promise.allSettled(
+          deletable.slice(i, i + 10).map(id =>
+            fetch(`/studentsdel/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'include' })
+              .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); })
+          )
+        );
+        deleted += results.filter(r => r.status === 'fulfilled').length;
+      }
+    } finally {
       setSelected([]);
-      setDeleteDialogOpen(false);
       setLoading(false);
-      fetchStudents();
-    }, 1000);
+    }
+
+    await fetchStudents(); // reload first: it shows its own "Loaded" message
+
+    const failed = deletable.length - deleted;
+    const notes = [
+      skipped ? `${skipped} paid skipped` : '',
+      failed ? `${failed} failed` : ''
+    ].filter(Boolean).join(', ');
+    showSnackbar(
+      `Deleted ${deleted} student(s)${notes ? ` (${notes})` : ''}`,
+      failed || skipped ? 'warning' : 'success'
+    );
   };
 
   const handleActionMenuOpen = (event, student) => {
@@ -554,6 +605,11 @@ const StudentList = () => {
   return (
     <StudentTableStructure
       students={filteredStudents}
+      tab={tab}
+      onTabChange={handleTabChange}
+      activeCount={activeStudents.length}
+      endedCount={endedStudents.length}
+      onRenewSelected={handleRenewSelected}
       selected={selected}
       loading={loading}
       searchTerm={searchTerm}

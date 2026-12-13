@@ -5,6 +5,7 @@ const csv = require('csv-parser');
 const fs = require('fs');
 
 const pool = require('../config/db1');
+const instituteAudio = require('../services/instituteAudio');
 exports.getDistricts = async (req, res) => {
   try {
     const batchQuery = "SELECT * FROM district";
@@ -1023,12 +1024,14 @@ exports.approveAudioSubmission = async (req, res) => {
   try {
     console.log(`Starting approval for submission ${id}`);
 
+    await instituteAudio.ensureTable(); // before the transaction: DDL would commit it
+
     await conn.beginTransaction();
     console.log('Transaction started');
 
     // 1. Get current status and instituteId before updating
     const [current] = await conn.query(
-      'SELECT status, instituteId FROM audio_checking WHERE id=?',
+      'SELECT id, status, instituteId, subjectId, link, answer FROM audio_checking WHERE id=? FOR UPDATE',
       [id]
     );
 
@@ -1058,6 +1061,9 @@ exports.approveAudioSubmission = async (req, res) => {
     } else {
       console.log('Already approved — skipping point assignment');
     }
+
+    // 4. Show it to students (institute_audiodb, separate from our audiodb1 passages)
+    await instituteAudio.publish(conn, current[0]);
 
     await conn.commit();
 
@@ -1093,6 +1099,8 @@ exports.rejectAudioSubmission = async (req, res) => {
   try {
     console.log(`[REJECT] Starting rejection for submission ${id}`);
 
+    await instituteAudio.ensureTable(); // before the transaction: DDL would commit it
+
     await conn.beginTransaction();
 
     // 1. Get current status and instituteId before updating
@@ -1127,6 +1135,9 @@ exports.rejectAudioSubmission = async (req, res) => {
       console.log(`[REJECT] Deducted 200 points from institute ${instituteId}`);
     }
 
+    // 4. Take it away from students
+    await instituteAudio.unpublish(conn, id);
+
     await conn.commit();
 
     res.json({
@@ -1154,6 +1165,10 @@ exports.deleteAudioSubmission = async (req, res) => {
   try {
     console.log(`Deleting submission ID: ${id}`);
     console.log('Request body:', req.body);
+
+    // Take it away from students first, so a passage can't outlive its submission
+    await instituteAudio.ensureTable();
+    await instituteAudio.unpublish(connection, id);
 
     const query = 'DELETE FROM audio_checking WHERE id = ?';
     console.log('Executing query:', query);

@@ -12,12 +12,14 @@ const mockroute = require('./routes/mockRoutes');
 const noticeRoutes = require('./routes/noticeRoutes');
 const contactRoutes = require('./routes/contactRoutes');
 const storageRoutes = require('./routes/storageRoutes');
+const studentResultsRoutes = require('./routes/studentResultsRoutes');
 const crypto = require('crypto');
 const connection = require('./config/db1');
 const auth1 = require('./routes/isauthsti');
 const path = require('path');
 const Razorpay = require('razorpay');
 const { scheduleTimerReset } = require('./services/resetTimerService');
+const { scheduleEndExpired } = require('./services/endExpiredService');
 
 const app = express();
 const PORT = 3001;
@@ -278,6 +280,7 @@ app.use(mockroute);
 app.use(auth1);
 app.use(noticeRoutes);
 app.use(contactRoutes);
+app.use(studentResultsRoutes);
 app.use('/api/storage', storageRoutes);
 
 // Serve Static Frontend (Production)
@@ -293,5 +296,7 @@ app.listen(PORT, '0.0.0.0', () => {
   // Initialize timer reset scheduler
   scheduleTimerReset();
   console.log('✓ Timer reset scheduler initialized');
+
+  scheduleEndExpired(); // marks paid students past their end date as 'ended'
 });
 

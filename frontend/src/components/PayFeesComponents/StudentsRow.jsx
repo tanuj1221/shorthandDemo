@@ -136,13 +136,21 @@ export const StudentsRow = ({
     <TableCell>{student.firstName}</TableCell>
     <TableCell>{student.lastName}</TableCell>
     <TableCell>
-      <Box sx={{ 
-        color: 'error.main', // Always red since we only show pending
-        fontWeight: 'medium',
-        textTransform: 'capitalize'
-      }}>
-        {student.amount || 'pending'}
-      </Box>
+      {student.isEnded ? (
+        <Tooltip title={student.batchEndDate ? `Ended on ${student.batchEndDate}` : 'Ended'}>
+          <Box sx={{ color: 'warning.dark', fontWeight: 'medium' }}>
+            Ended – Renew
+          </Box>
+        </Tooltip>
+      ) : (
+        <Box sx={{
+          color: 'error.main',
+          fontWeight: 'medium',
+          textTransform: 'capitalize'
+        }}>
+          {student.amount || 'pending'}
+        </Box>
+      )}
     </TableCell>
     <TableCell sx={{ maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis' }}>
       {student.subjects}
@@ -166,14 +174,15 @@ export const StudentsRow = ({
       </Tooltip>
     </TableCell>
     <TableCell>
-      <Tooltip title="Delete student">
+      <Tooltip title={student.isEnded ? "Ended students can be renewed, not deleted" : "Delete student"}>
+        <span>
         <IconButton
           color="error"
           onClick={() => {
             setSelected([student.id]);
-            openDeleteDialog();
+            openDeleteDialog([student.id]);
           }}
-          // **REMOVED: disabled and paid check since we only show pending students**
+          disabled={student.isEnded}
           size="small"
           sx={{ 
             '&:hover': { 
@@ -184,6 +193,7 @@ export const StudentsRow = ({
         >
           <DeleteIcon fontSize="small" />
         </IconButton>
+        </span>
       </Tooltip>
     </TableCell>
   </TableRow>

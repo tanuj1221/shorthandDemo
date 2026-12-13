@@ -19,10 +19,14 @@ const PieChartComponent = ({
   const pieData = [
     { name: 'Paid', value: Math.max(data.paid, 0.1), color: '#4DD0E1', actualValue: data.paid },
     { name: 'Pending', value: Math.max(data.pending, 0.1), color: '#FF80AB', actualValue: data.pending },
-    { name: 'Waiting', value: Math.max(data.waiting, 0.1), color: '#FFE082', actualValue: data.waiting }
+    { name: 'Waiting', value: Math.max(data.waiting, 0.1), color: '#FFE082', actualValue: data.waiting },
+    // Ended slice only when the caller sends an `ended` count (institute dashboard)
+    ...(typeof data.ended === 'number'
+      ? [{ name: 'Ended', value: Math.max(data.ended, 0.1), color: '#BDBDBD', actualValue: data.ended }]
+      : [])
   ];
 
-  const total = data.paid + data.pending + data.waiting;
+  const total = data.paid + data.pending + data.waiting + (data.ended || 0);
 
   const handlePieEnter = (_, index) => {
     if (!isControlled) {
@@ -147,7 +151,8 @@ PieChartComponent.propTypes = {
   data: PropTypes.shape({
     paid: PropTypes.number,
     pending: PropTypes.number,
-    waiting: PropTypes.number
+    waiting: PropTypes.number,
+    ended: PropTypes.number
   }),
   activeIndex: PropTypes.number,
   onPieEnter: PropTypes.func,

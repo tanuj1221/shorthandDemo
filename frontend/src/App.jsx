@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard';
 import StudentRegistrationForm from './pages/RegistrationForm';
 import StudentList from './pages/StudentList';
 import PayFees from './pages/PayFees';
+import StudentProgress from './pages/StudentProgress';
 import Passages from './pages/Passages';
 import ResetPassword from './pages/ResetPassword';
 import LoginComponent from './components/LoginComponent/LoginComponent.jsx';
@@ -129,6 +130,7 @@ const App = () => {
           <Route path="overview" element={<Dashboard />} />
           <Route path="registration" element={<StudentRegistrationForm />} />
           <Route path="students" element={<StudentList />} />
+          <Route path="progress" element={<StudentProgress />} />
           <Route path="payfees" element={<PayFees />} />
           <Route path="passages" element={<Passages />} />
           <Route path="reset-password" element={<ResetPassword />} />

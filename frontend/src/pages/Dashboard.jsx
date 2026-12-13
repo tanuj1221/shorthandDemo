@@ -9,7 +9,8 @@ const Dashboard = () => {
   const [paymentData, setPaymentData] = useState({
     paid: 0,
     pending: 0,
-    waiting: 0
+    waiting: 0,
+    ended: 0
   });
   const [pointsData, setPointsData] = useState({
     totalPoints: 0,
@@ -46,7 +47,8 @@ const Dashboard = () => {
         setPaymentData({
           paid: Number(paymentResult.data.paid),
           pending: Number(paymentResult.data.pending),
-          waiting: Number(paymentResult.data.waiting)
+          waiting: Number(paymentResult.data.waiting),
+          ended: Number(paymentResult.data.ended || 0)
         });
 
         // Update points data
@@ -75,7 +77,7 @@ const Dashboard = () => {
   };
 
   const calculatePercentage = (value) => {
-    const total = paymentData.paid + paymentData.pending + paymentData.waiting;
+    const total = paymentData.paid + paymentData.pending + paymentData.waiting + paymentData.ended;
     return total > 0 ? `${((value / total) * 100).toFixed(1)}%` : '0%';
   };
 
@@ -133,7 +135,7 @@ const Dashboard = () => {
             <SummarySection 
               data={{
                 ...paymentData,
-                total: paymentData.paid + paymentData.pending + paymentData.waiting
+                total: paymentData.paid + paymentData.pending + paymentData.waiting + paymentData.ended
               }}
               getPercentage={calculatePercentage}
               onPaymentSuccess={handleSpendPoints}

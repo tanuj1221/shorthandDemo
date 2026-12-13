@@ -155,6 +155,12 @@ const Navbar = () => {
               Students
             </Link>
             <Link 
+              to="/dashboard/progress" 
+              className="px-2 xl:px-3 py-2 text-sm text-gray-700 hover:text-indigo-600 font-medium transition-colors whitespace-nowrap"
+            >
+              Progress
+            </Link>
+            <Link 
               to="/dashboard/payfees" 
               className="px-2 xl:px-3 py-2 text-sm text-gray-700 hover:text-indigo-600 font-medium transition-colors whitespace-nowrap"
             >
@@ -214,6 +220,13 @@ const Navbar = () => {
               {/* Tablet Dropdown Menu */}
               {isMobileMenuOpen && (
                 <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
+                  <Link 
+                    to="/dashboard/progress" 
+                    className="block px-4 py-2 text-sm hover:bg-gray-100 transition-colors"
+                    onClick={closeMobileMenu}
+                  >
+                    Student Progress
+                  </Link>
                   <Link 
                     to="/dashboard/payfees" 
                     className="block px-4 py-2 text-sm hover:bg-gray-100 transition-colors"
@@ -295,6 +308,13 @@ const Navbar = () => {
                     onClick={closeMobileMenu}
                   >
                     👥 Students List
+                  </Link>
+                  <Link 
+                    to="/dashboard/progress" 
+                    className="block px-4 py-3 text-sm hover:bg-gray-100 transition-colors"
+                    onClick={closeMobileMenu}
+                  >
+                    📈 Student Progress
                   </Link>
                   <Link 
                     to="/dashboard/payfees" 

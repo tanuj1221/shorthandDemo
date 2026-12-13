@@ -1,6 +1,19 @@
 const connection = require("../config/db1");
 const fs = require('fs');
+const path = require('path');
 const xlsx = require('xlsx');
+const { withStatusSorted, getStudentStatus } = require('../utils/studentStatus');
+const s3Storage = require('../config/s3');
+
+// File extension and browser-playable content type for each accepted upload type
+// (taken from the checked MIME type, not from the uploader's file name)
+const AUDIO_TYPES = {
+  'audio/mpeg': { ext: '.mp3', contentType: 'audio/mpeg' },
+  'audio/wav': { ext: '.wav', contentType: 'audio/wav' },
+  'audio/ogg': { ext: '.ogg', contentType: 'audio/ogg' },
+  'audio/x-m4a': { ext: '.m4a', contentType: 'audio/mp4' },
+  'audio/aac': { ext: '.aac', contentType: 'audio/aac' },
+};
 
 // Subject mapping configuration
 const SUBJECT_MAP = {
@@ -177,7 +190,7 @@ exports.getStudentsByInstitute = async (req, res) => {
         ...student,
         image: stripDataUriPrefix(student.image)
       }));
-      res.json(studentsWithRawBase64);
+      res.json(withStatusSorted(studentsWithRawBase64));
     } else {
       res.status(404).send("No students found for this institute");
     }
@@ -723,8 +736,8 @@ exports.getPendingAmountStudentsList = async (req, res) => {
       };
     });
     
-    console.log("Payment students sample:", enrichedStudents.slice(0, 2)); // Debug log
-    res.json(enrichedStudents);
+    // Adds status ('ended' once the end date has passed) and puts current students first
+    res.json(withStatusSorted(enrichedStudents));
   } catch (err) {
     console.error("Database error:", err);
     res.status(500).send("Failed to retrieve student data");
@@ -740,17 +753,13 @@ exports.downloadStudentsExcel = async (req, res) => {
       SELECT 
         student_id, firstName, lastName, motherName, middleName, 
         password, amount, batch_year, subjectsId,
-        CASE 
-          WHEN amount = 'paid' THEN 'paid'
-          WHEN amount = 'pending' THEN 'unpaid'
-          WHEN amount = 'waiting' THEN 'unpaid'
-          ELSE 'unpaid' 
-        END as payment_status
-      FROM student14 
+        batchStartDate, batchEndDate
+      FROM student14
       WHERE instituteId = ?
     `;
-    
-    const [students] = await connection.query(studentQuery, [instituteId]);
+
+    const [rows] = await connection.query(studentQuery, [instituteId]);
+    const students = withStatusSorted(rows);
     
     // Fetch subjects
     const [subjects] = await connection.query("SELECT subjectId, subject_name FROM subjectsDb");
@@ -795,7 +804,9 @@ exports.downloadStudentsExcel = async (req, res) => {
         'Mother Name': student.motherName,
         'Middle Name': student.middleName,
         'Password': student.password,
-        'Payment Status': student.payment_status,
+        'Status': student.status,
+        'Start Date': student.batchStartDate || '',
+        'End Date': student.batchEndDate || '',
         'Batch Year': student.batch_year,
         'Subjects': subjectNames
       };
@@ -838,23 +849,17 @@ exports.getStudentPaymentsStatus = async (req, res) => {
   console.log(`[DEBUG] Fetching data for instituteId: ${instituteId}`);
   
   try {
-    // Get payment status counts with explicit number conversion
-    const [results] = await connection.query(
-      `SELECT
-                COUNT(CASE WHEN amount = 'paid' THEN 1 END) AS paid,
-                COUNT(CASE WHEN amount = 'pending' THEN 1 END) AS pending,
-                COUNT(CASE WHEN amount = 'waiting' THEN 1 END) AS waiting
-            FROM student14
-       WHERE instituteId = ?`,
+    // Count by real status: paid students whose end date has passed count as ended
+    const [rows] = await connection.query(
+      `SELECT amount, batchEndDate FROM student14 WHERE instituteId = ?`,
       [instituteId]
     );
-    
-    // Ensure numeric values
-    const responseData = {
-  paid: Number(results[0]?.paid || 0),
-  pending: Number(results[0]?.pending || 0),
-  waiting: Number(results[0]?.waiting || 0)
-};
+
+    const responseData = { paid: 0, pending: 0, waiting: 0, ended: 0 };
+    for (const row of rows) {
+      const status = getStudentStatus(row);
+      responseData[status === 'unpaid' ? 'pending' : status] += 1;
+    }
     
     console.log(`[DEBUG] Payment results:`, responseData);
     
@@ -910,7 +915,15 @@ exports.submitAudio = async (req, res) => {
       });
     }
 
-    const fileLink = `/uploads/audio/${audioFile.filename}`;
+    // Store on S3 when configured (public URL saved); otherwise keep the local file as before
+    let fileLink = `/uploads/audio/${audioFile.filename}`;
+    let uploadedToS3 = false;
+    if (s3Storage.isConfigured) {
+      const type = AUDIO_TYPES[audioFile.mimetype];
+      const key = `institute-audio/${req.session.instituteId}/${path.parse(audioFile.filename).name}${type.ext}`;
+      fileLink = await s3Storage.uploadFile(audioFile.path, key, type.contentType);
+      uploadedToS3 = true;
+    }
 
 
     // Database insertion
@@ -921,6 +934,9 @@ exports.submitAudio = async (req, res) => {
       [subjectId, req.session.instituteId, recorderBy, answer, fileLink]
     );
 
+    // The S3 copy is the one used from now on
+    if (uploadedToS3) fs.rmSync(audioFile.path, { force: true });
+
     res.status(201).json({
       success: true,
       message: "Audio submitted successfully",
@@ -929,7 +945,7 @@ exports.submitAudio = async (req, res) => {
     });
 
   } catch (err) {
-    if (req.file) fs.unlinkSync(req.file.path);
+    if (req.file) fs.rmSync(req.file.path, { force: true });
     console.error("Submission Error:", err);
     res.status(500).json({
       success: false,
@@ -1141,11 +1157,28 @@ exports.getStudentById = async (req, res) => {
 
 exports.deleteStudent = async (req, res) => {
   const studentId = req.params.id;
-
-  const deleteQuery = "DELETE FROM student14 WHERE student_id = ?";
+  const instituteId = req.session.instituteId;
 
   try {
-    await connection.query(deleteQuery, [studentId]);
+    // Only this institute's own students
+    const [rows] = await connection.query(
+      "SELECT student_id, amount, batchEndDate FROM student14 WHERE student_id = ? AND instituteId = ?",
+      [studentId, instituteId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).send("Student not found");
+    }
+
+    // A running paid subscription (paid / waiting for approval) is not deleted
+    const status = getStudentStatus(rows[0]);
+    if (status === 'paid' || status === 'waiting') {
+      return res.status(409).send("Students with a running paid subscription cannot be deleted");
+    }
+
+    await connection.query(
+      "DELETE FROM student14 WHERE student_id = ? AND instituteId = ?",
+      [studentId, instituteId]
+    );
     res.send("Student deleted successfully");
   } catch (err) {
     console.error("Error deleting student:", err);

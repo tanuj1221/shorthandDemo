@@ -9,3 +9,7 @@ node_modules
 sh_demo_backup.sql
 sh_demo_dump.sql
 demo_backup.sql
+
+# Secrets (AWS keys etc.)
+.env
+.env.aws

@@ -2,7 +2,8 @@
 
 //ShorthandDemo2025\frontend\src\pages\PayFees.jsx  
 import React, { useEffect, useState } from "react";
-import { Paper, Divider, Box, CircularProgress, Button } from "@mui/material";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Paper, Divider, Box, CircularProgress, Button, Alert } from "@mui/material";
 import axios from "axios";
 
 // Subject ID to Name mapping (reverse of backend SUBJECT_MAP)
@@ -81,7 +82,28 @@ const convertSubjectIdsToNames = (subjectsData) => {
   }
 };
 
+// Shape a /students row for this page (used on load, after delete and after payment)
+const toPayFeesStudent = (student) => ({
+  id: student.student_id,
+  instituteId: student.instituteId,
+  firstName: student.firstName,
+  lastName: student.lastName,
+  middleName: student.middleName || "",
+  motherName: student.motherName || "",
+  amount: student.amount || "pending",
+  isEnded: Boolean(student.is_ended),
+  batchEndDate: student.batchEndDate || "",
+  batchYear: student.batch_year,
+  sem: student.sem || "",
+  mobileNo: student.mobile_no || "",
+  email: student.email || "",
+  subjects: convertSubjectIdsToNames(student.subjectsId),
+  image: student.image || "",
+});
+
 const FeesPayment = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
   const [selected, setSelected] = useState([]);
   const [subscriptionMode, setSubscriptionMode] = useState("2months");
@@ -99,6 +121,8 @@ const FeesPayment = () => {
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [hybridModalOpen, setHybridModalOpen] = useState(false);
   const [rowsPerPage, setRowsPerPage] = useState(10);
+  // Set when arriving from Student List > Ended > Renew: show only these students
+  const [renewOnlyIds, setRenewOnlyIds] = useState(null);
 
   // Fetch students from backend
   useEffect(() => {
@@ -115,23 +139,22 @@ const FeesPayment = () => {
           return;
         }
 
-        const transformedStudents = response.data.map((student) => ({
-          id: student.student_id,
-          instituteId: student.instituteId,
-          firstName: student.firstName,
-          lastName: student.lastName,
-          middleName: student.middleName || "",
-          motherName: student.motherName || "",
-          amount: student.amount || "pending",
-          batchYear: student.batch_year,
-          sem: student.sem || "",
-          mobileNo: student.mobile_no || "",
-          email: student.email || "",
-          subjects: convertSubjectIdsToNames(student.subjectsId),
-          image: student.image || "",
-        }));
+        const transformedStudents = response.data.map(toPayFeesStudent);
 
         setStudents(transformedStudents);
+
+        // Coming from Student List > Ended > Renew: show and select only those students
+        const renewIds = location.state?.renewIds;
+        if (Array.isArray(renewIds) && renewIds.length > 0) {
+          const renewable = transformedStudents
+            .filter((s) => s.isEnded && renewIds.includes(s.id))
+            .map((s) => s.id);
+          if (renewable.length > 0) {
+            setRenewOnlyIds(renewable);
+            setSelected(renewable);
+          }
+          navigate(location.pathname, { replace: true, state: null });
+        }
       } catch (error) {
         console.error("Error fetching students:", error);
         showSnackbar(
@@ -147,10 +170,18 @@ const FeesPayment = () => {
     fetchStudents();
   }, []);
 
-  // Filter to show ONLY students with 'pending' status (exclude 'paid' and 'waiting')
-  const unpaidStudents = students.filter((student) => 
-    student.amount === 'pending' || student.amount === 'Pending'
+  // Students who can be paid for: unpaid ('pending') and ended (renewal).
+  // Active 'paid' and 'waiting' students are left out.
+  // In renewal mode only the students picked on the Student List are shown.
+  const unpaidStudents = students.filter((student) =>
+    (student.isEnded || student.amount === 'pending' || student.amount === 'Pending') &&
+    (!renewOnlyIds || renewOnlyIds.includes(student.id))
   );
+
+  const showAllStudents = () => {
+    setRenewOnlyIds(null);
+    setSearchTerm("");
+  };
 
   const filteredStudents = unpaidStudents.filter((student) =>
     Object.values(student).some(
@@ -255,9 +286,16 @@ const FeesPayment = () => {
     }));
   };
 
-  const openDeleteDialog = () => {
-    if (selected.length === 0) {
+  // ids: the row's own id from a row button; toolbar clicks pass an event, so fall back to `selected`
+  const openDeleteDialog = (rowIds) => {
+    const ids = Array.isArray(rowIds) ? rowIds : selected;
+    if (ids.length === 0) {
       showSnackbar("Please select at least one student.", "warning");
+      return;
+    }
+    // Ended students have paid before; they are here only to renew, not to delete
+    if (students.some((s) => s.isEnded && ids.includes(s.id))) {
+      showSnackbar("Ended students can only be renewed here, not deleted. Unselect them to delete.", "warning");
       return;
     }
     setDeleteDialogOpen(true);
@@ -285,22 +323,7 @@ const FeesPayment = () => {
       const response = await axios.get("/students", {
         withCredentials: true,
       });
-      const transformedStudents = response.data.map((student) => ({
-        id: student.student_id,
-        instituteId: student.instituteId,
-        firstName: student.firstName,
-        lastName: student.lastName,
-        middleName: student.middleName || "",
-        motherName: student.motherName || "",
-        amount: student.amount || "pending",
-        batchYear: student.batch_year,
-        sem: student.sem || "",
-        mobileNo: student.mobile_no || "",
-        email: student.email || "",
-        subjects: convertSubjectIdsToNames(student.subjectsId),
-        image: student.image || "",
-      }));
-      setStudents(transformedStudents);
+      setStudents(response.data.map(toPayFeesStudent));
 
       // Show appropriate notification
       if (successCount === selected.length) {
@@ -418,22 +441,7 @@ const FeesPayment = () => {
       const response = await axios.get("/students", {
         withCredentials: true,
       });
-      const transformedStudents = response.data.map((student) => ({
-        id: student.student_id,
-        instituteId: student.instituteId,
-        firstName: student.firstName,
-        lastName: student.lastName,
-        middleName: student.middleName || "",
-        motherName: student.motherName || "",
-        amount: student.amount || "pending",
-        batchYear: student.batch_year,
-        sem: student.sem || "",
-        mobileNo: student.mobile_no || "",
-        email: student.email || "",
-        subjects: student.subjectsId || "",
-        image: student.image || "",
-      }));
-      setStudents(transformedStudents);
+      setStudents(response.data.map(toPayFeesStudent));
     } catch (error) {
       console.error("Error refreshing students:", error);
     }
@@ -454,6 +462,20 @@ const FeesPayment = () => {
     >
       <Header />
       <WarningsBanner />
+
+      {renewOnlyIds && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={showAllStudents}>
+              Show all students
+            </Button>
+          }
+        >
+          Renewing {renewOnlyIds.length} ended student(s). Only the students you picked are shown. Choose a plan below and pay.
+        </Alert>
+      )}
 
       <SearchBar searchTerm={searchTerm} setSearchTerm={setSearchTerm} />
 
@@ -519,6 +541,7 @@ const FeesPayment = () => {
           setQrModalOpen(false);
           if (success) {
             setSelected([]);
+            setRenewOnlyIds(null); // renewal done: back to the normal list
             refreshStudentsAfterPayment(); // Refresh to update student status
             showSnackbar("QR Payment successful! Students have been processed.", "success");
           }
@@ -534,6 +557,7 @@ const FeesPayment = () => {
           setHybridModalOpen(false);
           if (success) {
             setSelected([]);
+            setRenewOnlyIds(null); // renewal done: back to the normal list
             refreshStudentsAfterPayment(); // Refresh to update student status
             showSnackbar("Smart Payment successful! Students have been processed.", "success");
           }

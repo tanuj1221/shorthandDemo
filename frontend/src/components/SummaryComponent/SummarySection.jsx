@@ -25,7 +25,11 @@ const SummarySection = ({
       label: 'Waiting Students',
       color: '#FFE082',
       textColor: 'text-gray-800'
-    }
+    },
+    // Shown only when the caller sends an `ended` count (institute dashboard)
+    ...(typeof data.ended === 'number'
+      ? [{ key: 'ended', label: 'Ended Students', color: '#BDBDBD', textColor: 'text-gray-800' }]
+      : [])
   ];
 
   return (
@@ -69,7 +73,8 @@ SummarySection.propTypes = {
     total: PropTypes.number,
     paid: PropTypes.number,
     pending: PropTypes.number,
-    waiting: PropTypes.number
+    waiting: PropTypes.number,
+    ended: PropTypes.number
   }),
   title: PropTypes.string,
   getPercentage: PropTypes.func
