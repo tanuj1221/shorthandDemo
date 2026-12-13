@@ -2,6 +2,7 @@
 // Students see their own results date-wise; an institute sees all of its students' results date-wise.
 // Uses the existing student_results table, adding subject_id / passage_code if they are missing.
 const pool = require('../config/db1');
+const { withStatusSorted } = require('../utils/studentStatus');
 
 const CREATE_TABLE_SQL = `
   CREATE TABLE IF NOT EXISTS student_results (
@@ -189,6 +190,146 @@ exports.getInstituteProgress = async (req, res) => {
   } catch (err) {
     console.error('getInstituteProgress:', err);
     res.status(500).json({ success: false, message: 'Could not load student progress' });
+  }
+};
+
+// ---- Student Progress page (institute session) ----
+
+const daysBeforeIST = (yyyyMmDd, days) => new Date(Date.parse(yyyyMmDd) - days * 86400000).toISOString().slice(0, 10);
+const round2 = (n) => Math.round(n * 100) / 100;
+const fullName = (s) => [s.firstName, s.lastName].filter(Boolean).join(' ').trim();
+
+// subjectsId is stored as text like "[52]" or "52"; each student_id is one subject
+async function subjectNameMap() {
+  const [subjects] = await pool.query('SELECT subjectId, subject_name, subject_name_short FROM subjectsDb');
+  return new Map(subjects.map((s) => [String(s.subjectId), s.subject_name || s.subject_name_short || '']));
+}
+const firstSubjectId = (subjectsId) => (String(subjectsId || '').match(/\d+/) || [null])[0];
+
+// GET /student-progress/students
+// Every student of the institute with a summary of their practice (students who never practised too).
+exports.getInstituteStudents = async (req, res) => {
+  try {
+    await ensureTable();
+    const instituteId = req.session.instituteId;
+    const today = nowIST().date;
+    const weekStart = daysBeforeIST(today, 6);
+
+    const [students] = await pool.query(
+      `SELECT student_id, firstName, lastName, subjectsId, amount, batchStartDate, batchEndDate
+       FROM student14 WHERE instituteId = ?`,
+      [instituteId]
+    );
+    // One row per student per day (names are matched in JS: the tables use different collations)
+    const [days] = await pool.query(
+      `SELECT student_id, DATE_FORMAT(test_date, '%Y-%m-%d') AS date,
+              COUNT(*) AS passages, SUM(marks) AS marks_sum, MAX(marks) AS best
+       FROM student_results
+       WHERE institute_id = ?
+       GROUP BY student_id, test_date
+       ORDER BY test_date`,
+      [instituteId]
+    );
+    const subjects = await subjectNameMap();
+
+    const practice = new Map();
+    for (const d of days) {
+      const id = String(d.student_id);
+      if (!practice.has(id)) practice.set(id, []);
+      practice.get(id).push({ date: d.date, passages: Number(d.passages), marksSum: Number(d.marks_sum), best: Number(d.best) });
+    }
+
+    const summarize = (id) => {
+      const list = practice.get(id) || [];
+      const passages = list.reduce((a, d) => a + d.passages, 0);
+      const marksSum = list.reduce((a, d) => a + d.marksSum, 0);
+      const week = list.filter((d) => d.date >= weekStart);
+      return {
+        passages,
+        average: passages ? round2(marksSum / passages) : null,
+        best: passages ? Math.max(...list.map((d) => d.best)) : null,
+        first_date: list.length ? list[0].date : null,
+        last_date: list.length ? list[list.length - 1].date : null,
+        days_practised: list.length,
+        week_passages: week.reduce((a, d) => a + d.passages, 0),
+        week_marks_sum: round2(week.reduce((a, d) => a + d.marksSum, 0)),
+        // Average marks of the last 14 days with practice, oldest first (for the small trend line)
+        trend: list.slice(-14).map((d) => ({ date: d.date, average: round2(d.marksSum / d.passages) })),
+      };
+    };
+
+    const seen = new Set();
+    const out = [];
+    for (const s of withStatusSorted(students)) {
+      const id = String(s.student_id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        student_id: id,
+        name: fullName(s),
+        subject_name: subjects.get(firstSubjectId(s.subjectsId)) || '',
+        status: s.status,
+        ...summarize(id),
+      });
+    }
+    // Results of students who have since been deleted from the institute
+    for (const id of practice.keys()) {
+      if (!seen.has(id)) out.push({ student_id: id, name: '', subject_name: '', status: 'removed', ...summarize(id) });
+    }
+
+    res.json({ success: true, today, students: out });
+  } catch (err) {
+    console.error('getInstituteStudents:', err);
+    res.status(500).json({ success: false, message: 'Could not load your students' });
+  }
+};
+
+// GET /student-progress/student/:studentId
+// One student's details and all of their results, newest first. Only the institute's own students.
+exports.getInstituteStudentDetail = async (req, res) => {
+  try {
+    await ensureTable();
+    const instituteId = req.session.instituteId;
+    const studentId = String(req.params.studentId || '');
+    if (!/^\d{1,12}$/.test(studentId)) {
+      return res.status(400).json({ success: false, message: 'Invalid student ID' });
+    }
+
+    const [students] = await pool.query(
+      `SELECT student_id, firstName, lastName, subjectsId, amount, batchStartDate, batchEndDate
+       FROM student14 WHERE instituteId = ? AND student_id = ? LIMIT 1`,
+      [instituteId, studentId]
+    );
+    const [rows] = await pool.query(
+      `SELECT ${RESULT_COLUMNS}
+       FROM student_results
+       WHERE institute_id = ? AND student_id = ?
+       ORDER BY test_date DESC, test_time DESC, id DESC
+       LIMIT 5000`,
+      [instituteId, studentId]
+    );
+    if (!students.length && !rows.length) {
+      return res.status(404).json({ success: false, message: 'Student not found' });
+    }
+    await addSubjectNames(rows);
+
+    let student = { student_id: studentId, name: '', subject_name: '', status: 'removed', batchStartDate: null, batchEndDate: null };
+    if (students.length) {
+      const [s] = withStatusSorted(students);
+      const subjects = await subjectNameMap();
+      student = {
+        student_id: studentId,
+        name: fullName(s),
+        subject_name: subjects.get(firstSubjectId(s.subjectsId)) || '',
+        status: s.status,
+        batchStartDate: s.batchStartDate || null,
+        batchEndDate: s.batchEndDate || null,
+      };
+    }
+    res.json({ success: true, today: nowIST().date, student, results: rows });
+  } catch (err) {
+    console.error('getInstituteStudentDetail:', err);
+    res.status(500).json({ success: false, message: 'Could not load this student' });
   }
 };
 

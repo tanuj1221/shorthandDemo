@@ -155,10 +155,10 @@ const Navbar = () => {
               Students
             </Link>
             <Link 
-              to="/dashboard/progress" 
+              to="/dashboard/progress"
               className="px-2 xl:px-3 py-2 text-sm text-gray-700 hover:text-indigo-600 font-medium transition-colors whitespace-nowrap"
             >
-              Progress
+              Student Progress
             </Link>
             <Link 
               to="/dashboard/payfees" 
